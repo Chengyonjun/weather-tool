@@ -35,34 +35,22 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # 4. 运行测试（生成HTML报告）
-      - name: Run tests with pytest
+      # 4. 运行测试 + 生成HTML和JUnit报告
+      - name: Run all tests
         run: |
           pytest tests/ \
             --html=test-report.html \
             --self-contained-html \
+            --junitxml=test-results.xml \
             -v \
             --tb=short
 
-      # 5. 上传测试报告
+      # 5. 上传测试报告（Artifacts）
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-report-py${{ matrix.python-version }}
-          path: test-report.html
-
-      # 6. 上传测试结果（JUnit XML格式，GitHub可直接展示）
-      - name: Generate JUnit XML report
-        if: always()
-        run: |
-          pip install pytest-junit
-          pytest tests/ --junitxml=test-results.xml -v --tb=short
-
-      - name: Publish test results
-        if: always()
-        uses: dorny/test-reporter@v1
-        with:
-          name: Test Results (Python ${{ matrix.python-version }})
-          path: test-results.xml
-          reporter: java-junit
+          path: |
+            test-report.html
+            test-results.xml
