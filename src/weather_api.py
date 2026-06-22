@@ -8,10 +8,49 @@
 """
 
 import requests
+import time
 from typing import Optional
 
 # API基础URL
 BASE_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def _retry_request(func, max_retries=3, backoff=1.5):
+    """
+    API请求重试装饰器
+    应对Open-Meteo免费API的间歇性限流(429)和网络波动
+    """
+    def wrapper(*args, **kwargs):
+        last_error = None
+        for attempt in range(max_retries + 1):
+            try:
+                return func(*args, **kwargs)
+            except requests.exceptions.HTTPError as e:
+                resp = e.response
+                if resp is not None and resp.status_code == 429 and attempt < max_retries:
+                    wait = backoff ** attempt
+                    print(f"[RETRY] 429限流，{wait:.1f}s后重试 (第{attempt+1}次)...")
+                    time.sleep(wait)
+                    continue
+                last_error = e
+                break
+            except (requests.exceptions.Timeout,
+                    requests.exceptions.ConnectionError) as e:
+                if attempt < max_retries:
+                    wait = backoff ** attempt
+                    print(f"[RETRY] 网络异常，{wait:.1f}s后重试 (第{attempt+1}次)...")
+                    time.sleep(wait)
+                    continue
+                last_error = e
+                break
+            except requests.exceptions.RequestException as e:
+                last_error = e
+                break
+        # 所有重试都失败
+        if last_error:
+            print(f"[ERROR] 请求失败(已重试{max_retries}次): {last_error}")
+        return None
+    return wrapper
 
 
 def get_current_weather(latitude: float, longitude: float) -> Optional[dict]:
@@ -41,23 +80,12 @@ def get_current_weather(latitude: float, longitude: float) -> Optional[dict]:
         "timezone": "Asia/Shanghai",
     }
 
-    try:
-        response = requests.get(BASE_URL, params=params, timeout=10)
+    def _do_request():
+        response = requests.get(BASE_URL, params=params, timeout=15)
         response.raise_for_status()
-        data = response.json()
-        return data
-    except requests.exceptions.Timeout:
-        print(f"[ERROR] API请求超时: {latitude}, {longitude}")
-        return None
-    except requests.exceptions.ConnectionError:
-        print(f"[ERROR] 网络连接失败")
-        return None
-    except requests.exceptions.HTTPError as e:
-        print(f"[ERROR] HTTP错误: {e}")
-        return None
-    except requests.exceptions.RequestException as e:
-        print(f"[ERROR] 请求异常: {e}")
-        return None
+        return response.json()
+
+    return _retry_request(_do_request)()
 
 
 def get_weather_forecast(
@@ -86,13 +114,12 @@ def get_weather_forecast(
         "timezone": "Asia/Shanghai",
     }
 
-    try:
-        response = requests.get(BASE_URL, params=params, timeout=10)
+    def _do_request():
+        response = requests.get(BASE_URL, params=params, timeout=15)
         response.raise_for_status()
         return response.json()
-    except requests.exceptions.RequestException as e:
-        print(f"[ERROR] 预报请求异常: {e}")
-        return None
+
+    return _retry_request(_do_request)()
 
 
 def get_air_quality(latitude: float, longitude: float) -> Optional[dict]:
@@ -114,10 +141,9 @@ def get_air_quality(latitude: float, longitude: float) -> Optional[dict]:
         "current": "european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide",
     }
 
-    try:
-        response = requests.get(url, params=params, timeout=10)
+    def _do_request():
+        response = requests.get(url, params=params, timeout=15)
         response.raise_for_status()
         return response.json()
-    except requests.exceptions.RequestException as e:
-        print(f"[ERROR] 空气质量请求异常: {e}")
-        return None
+
+    return _retry_request(_do_request)()
