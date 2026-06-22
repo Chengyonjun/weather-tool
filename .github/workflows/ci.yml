@@ -35,13 +35,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # 4. 运行测试 + 生成HTML和JUnit报告
+      # 4. 运行测试 + 重试机制(API测试可能因网络波动偶发失败)
       - name: Run all tests
         run: |
           pytest tests/ \
             --html=test-report.html \
             --self-contained-html \
             --junitxml=test-results.xml \
+            --reruns 2 \
+            --reruns-delay 3 \
             -v \
             --tb=short
 
