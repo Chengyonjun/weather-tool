@@ -1,0 +1,68 @@
+# GitHub Actions CI 配置
+# 实验2: 持续集成测试
+# 每次 push 或 PR 到 main 分支时自动运行测试
+
+name: Weather Tool CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      # 1. 检出代码
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. 设置Python环境
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # 3. 安装依赖
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 4. 运行测试（生成HTML报告）
+      - name: Run tests with pytest
+        run: |
+          pytest tests/ \
+            --html=test-report.html \
+            --self-contained-html \
+            -v \
+            --tb=short
+
+      # 5. 上传测试报告
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-py${{ matrix.python-version }}
+          path: test-report.html
+
+      # 6. 上传测试结果（JUnit XML格式，GitHub可直接展示）
+      - name: Generate JUnit XML report
+        if: always()
+        run: |
+          pip install pytest-junit
+          pytest tests/ --junitxml=test-results.xml -v --tb=short
+
+      - name: Publish test results
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Test Results (Python ${{ matrix.python-version }})
+          path: test-results.xml
+          reporter: java-junit
